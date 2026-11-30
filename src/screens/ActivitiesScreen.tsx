@@ -25,6 +25,7 @@ import { TodayOverview, TodayFilter } from '../components/TodayOverview';
 import { useTheme } from '../hooks/useTheme';
 import { todayStr, formatDisplayDate } from '../utils/dateUtils';
 import { haptics } from '../utils/haptics';
+import { getTimeWindowState, pendingUrgency } from '../utils/timeWindow';
 import {
   Card,
   EmptyState,
@@ -49,6 +50,16 @@ export const ActivitiesScreen: React.FC = () => {
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [activeTab, setActiveTab] = useState<'active' | 'completed'>('active');
   const [todayFilter, setTodayFilter] = useState<TodayFilter>('all');
+  /** 'HH:mm', refreshed while the screen is focused so time windows re-rank as they open and close. */
+  const [now, setNow] = useState(() => dayjs().format('HH:mm'));
+  useFocusEffect(
+    useCallback(() => {
+      const tick = () => setNow(dayjs().format('HH:mm'));
+      tick();
+      const id = setInterval(tick, 30_000);
+      return () => clearInterval(id);
+    }, []),
+  );
   /** Ids picked in multi-select mode. Non-empty ⇒ the list is in that mode. */
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
@@ -105,14 +116,21 @@ export const ActivitiesScreen: React.FC = () => {
   const doneToday = activeActivities.filter((a) => isDoneToday(a.id)).length;
 
   // With many habits, what is still to do is what the user is looking for, so
-  // pending habits come first (keeping their own order) and logged ones sink.
+  // pending habits come first, most urgent at the top: a window about to close,
+  // then anything loggable now, then windows that open later, then ones that
+  // closed today. Logged habits sink. Ties keep the user's own order.
+  const pendingActivities = activeActivities
+    .filter((a) => !isDoneToday(a.id))
+    .map((a, i) => ({ a, i, key: pendingUrgency(getTimeWindowState(a, now)) }))
+    .sort((x, y) => x.key[0] - y.key[0] || x.key[1].localeCompare(y.key[1]) || x.i - y.i)
+    .map(({ a }) => a);
+  const doneActivities = activeActivities.filter((a) => isDoneToday(a.id));
   const shownActiveActivities =
     todayFilter === 'all'
-      ? [
-          ...activeActivities.filter((a) => !isDoneToday(a.id)),
-          ...activeActivities.filter((a) => isDoneToday(a.id)),
-        ]
-      : activeActivities.filter((a) => isDoneToday(a.id) === (todayFilter === 'done'));
+      ? [...pendingActivities, ...doneActivities]
+      : todayFilter === 'pending'
+        ? pendingActivities
+        : doneActivities;
 
   // Selection never spans the two tabs — the actions that apply to a finished
   // habit are not the ones that apply to a running one.
