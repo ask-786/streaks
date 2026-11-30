@@ -13,6 +13,7 @@ import { useTheme } from '../hooks/useTheme';
 import ConfettiCannon from 'react-native-confetti-cannon';
 import { Card, Chip, ProgressBar, PressableScale, StatTile } from '../components/ui';
 import { haptics } from '../utils/haptics';
+import { getTimeWindowState } from '../utils/timeWindow';
 import { METRIC_KINDS, formatMetricValue } from '../features/metrics/metrics';
 
 export const DashboardScreen: React.FC = () => {
@@ -81,42 +82,29 @@ export const DashboardScreen: React.FC = () => {
     reason: string | undefined;
     kind: 'too_early' | 'too_late' | undefined;
   } => {
-    if (!selectedActivity?.timeBoundType || isTodayLogged)
+    if (!selectedActivity || isTodayLogged)
       return { isDisabled: false, reason: undefined, kind: undefined };
-    const now = dayjs();
-    const currentTime = now.format('HH:mm');
+    const window = getTimeWindowState(selectedActivity, dayjs().format('HH:mm'));
     const { timeBoundType, timeBoundStartTime, timeBoundEndTime } = selectedActivity;
-    if (timeBoundType === 'before' && timeBoundStartTime) {
-      if (currentTime >= timeBoundStartTime) {
-        return {
-          isDisabled: true,
-          reason: `Deadline was ${formatTime12h(timeBoundStartTime)}`,
-          kind: 'too_late',
-        };
-      }
-    } else if (timeBoundType === 'after' && timeBoundStartTime) {
-      if (currentTime < timeBoundStartTime) {
-        return {
-          isDisabled: true,
-          reason: `Available after ${formatTime12h(timeBoundStartTime)}`,
-          kind: 'too_early',
-        };
-      }
-    } else if (timeBoundType === 'between' && timeBoundStartTime && timeBoundEndTime) {
-      if (currentTime < timeBoundStartTime) {
-        return {
-          isDisabled: true,
-          reason: `Opens at ${formatTime12h(timeBoundStartTime)}`,
-          kind: 'too_early',
-        };
-      }
-      if (currentTime >= timeBoundEndTime) {
-        return {
-          isDisabled: true,
-          reason: `Closed at ${formatTime12h(timeBoundEndTime)}`,
-          kind: 'too_late',
-        };
-      }
+    if (window.status === 'notYet') {
+      return {
+        isDisabled: true,
+        reason:
+          timeBoundType === 'between'
+            ? `Opens at ${formatTime12h(window.opensAt)}`
+            : `Available after ${formatTime12h(window.opensAt)}`,
+        kind: 'too_early',
+      };
+    }
+    if (window.status === 'closed') {
+      return {
+        isDisabled: true,
+        reason:
+          timeBoundType === 'between'
+            ? `Closed at ${formatTime12h(timeBoundEndTime ?? '')}`
+            : `Deadline was ${formatTime12h(timeBoundStartTime ?? '')}`,
+        kind: 'too_late',
+      };
     }
     return { isDisabled: false, reason: undefined, kind: undefined };
   };
