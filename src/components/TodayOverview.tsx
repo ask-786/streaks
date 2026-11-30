@@ -3,7 +3,7 @@ import { View, StyleSheet } from 'react-native';
 import { Text } from 'react-native-paper';
 import { Typography, Spacing, BorderRadius, alpha } from '../constants';
 import { useTheme } from '../hooks/useTheme';
-import { PressableScale, ProgressBar } from './ui';
+import { PressableScale } from './ui';
 
 export type TodayFilter = 'all' | 'pending' | 'done';
 
@@ -85,13 +85,6 @@ export const TodayOverview: React.FC<TodayOverviewProps> = ({
       </View>
 
       <View style={styles.progress} accessibilityLabel={`${done} of ${total} habits done today`}>
-        <View style={styles.miniBar}>
-          <ProgressBar
-            value={total > 0 ? done / total : 0}
-            color={allDone ? colors.success : colors.primary}
-            height={4}
-          />
-        </View>
         <Text style={[styles.fraction, { color: allDone ? colors.success : colors.textSecondary }]}>
           {done}/{total}
         </Text>
@@ -147,11 +140,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
-    gap: Spacing.xs + 2,
-  },
-  miniBar: {
-    flex: 1,
-    maxWidth: 48,
   },
   fraction: {
     ...Typography.labelMedium,
