@@ -4,7 +4,7 @@ import { Text } from 'react-native-paper';
 import { FontAwesome5 } from '@expo/vector-icons';
 import { Typography, Spacing, BorderRadius } from '../constants';
 import { useTheme } from '../hooks/useTheme';
-import { Card, PressableScale, ProgressBar } from './ui';
+import { PressableScale, ProgressBar } from './ui';
 
 export type TodayFilter = 'all' | 'pending' | 'done';
 
@@ -16,9 +16,9 @@ export interface TodayOverviewProps {
 }
 
 /**
- * One-glance summary of today across every active habit. The counts double as
- * filters, so with a long list the user can jump straight to what is left
- * instead of scrolling past habits that are already logged.
+ * Compact summary of today across every active habit: one row of filters with
+ * their counts, and a hairline of progress beneath. It sits above the list, so
+ * it is kept to a single row to leave the scroll area for the habits.
  */
 export const TodayOverview: React.FC<TodayOverviewProps> = ({
   done,
@@ -65,26 +65,11 @@ export const TodayOverview: React.FC<TodayOverviewProps> = ({
   ];
 
   return (
-    <Card elevation="low" padding={Spacing.md}>
-      <View style={styles.headerRow}>
-        <Text style={[styles.eyebrow, { color: colors.textTertiary }]}>Today</Text>
-        <Text style={[styles.summary, { color: colors.textPrimary }]}>
-          {allDone ? 'All done' : `${pending} left`}
-          <Text style={{ color: colors.textTertiary }}>
-            {'  '}
-            {done}/{total}
-          </Text>
-        </Text>
-      </View>
-
-      <ProgressBar
-        value={total > 0 ? done / total : 0}
-        color={allDone ? colors.success : colors.primary}
-        height={6}
-        style={styles.bar}
-      />
-
-      <View style={styles.filters} accessibilityRole="tablist">
+    <View>
+      <View
+        style={[styles.filters, { backgroundColor: colors.surfaceVariant }]}
+        accessibilityRole="tablist"
+      >
         {options.map((opt) => {
           const active = filter === opt.value;
           return (
@@ -92,20 +77,14 @@ export const TodayOverview: React.FC<TodayOverviewProps> = ({
               key={opt.value}
               onPress={() => onFilterChange(opt.value)}
               scaleTo={0.95}
-              style={[
-                styles.filter,
-                {
-                  backgroundColor: active ? opt.muted : 'transparent',
-                  borderColor: active ? opt.tint : colors.border,
-                },
-              ]}
+              style={[styles.filter, active ? { backgroundColor: opt.muted } : null]}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
               accessibilityLabel={`Show ${opt.label.toLowerCase()} habits, ${opt.count}`}
             >
               <FontAwesome5
                 name={opt.icon}
-                size={10}
+                size={9}
                 color={active ? opt.tint : colors.textTertiary}
               />
               <Text
@@ -122,30 +101,23 @@ export const TodayOverview: React.FC<TodayOverviewProps> = ({
           );
         })}
       </View>
-    </Card>
+
+      <View style={styles.bar}>
+        <ProgressBar
+          value={total > 0 ? done / total : 0}
+          color={allDone ? colors.success : colors.primary}
+          height={3}
+        />
+      </View>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-  },
-  eyebrow: {
-    ...Typography.overline,
-  },
-  summary: {
-    ...Typography.titleMedium,
-    fontWeight: '700',
-  },
-  bar: {
-    marginTop: Spacing.sm,
-  },
   filters: {
     flexDirection: 'row',
-    gap: Spacing.sm - 2,
-    marginTop: Spacing.sm + 4,
+    padding: 3,
+    borderRadius: BorderRadius.full,
   },
   filter: {
     flex: 1,
@@ -153,9 +125,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    borderWidth: 1,
     borderRadius: BorderRadius.full,
-    paddingVertical: 6,
+    paddingVertical: 5,
   },
   filterLabel: {
     ...Typography.labelMedium,
@@ -164,5 +135,9 @@ const styles = StyleSheet.create({
   filterCount: {
     ...Typography.labelMedium,
     fontWeight: '700',
+  },
+  bar: {
+    marginTop: Spacing.xs + 2,
+    paddingHorizontal: Spacing.sm,
   },
 });
