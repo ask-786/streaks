@@ -396,7 +396,11 @@ export const ActivitiesScreen: React.FC = () => {
             subtitle={
               activeActivities.length === 0
                 ? 'Add your first habit to get started'
-                : formatDisplayDate(todayStr())
+                : `${formatDisplayDate(todayStr())} · ${
+                    doneToday === activeActivities.length
+                      ? 'all done'
+                      : `${activeActivities.length - doneToday} left`
+                  }`
             }
             action={
               <IconButton
@@ -710,7 +714,7 @@ const styles = StyleSheet.create({
     marginTop: Spacing.md + 2,
   },
   overview: {
-    marginTop: Spacing.md,
+    marginTop: Spacing.sm + 2,
   },
   scroll: {
     flex: 1,
