@@ -1,8 +1,7 @@
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Text } from 'react-native-paper';
-import { FontAwesome5 } from '@expo/vector-icons';
-import { Typography, Spacing, BorderRadius } from '../constants';
+import { Typography, Spacing, BorderRadius, alpha } from '../constants';
 import { useTheme } from '../hooks/useTheme';
 import { PressableScale, ProgressBar } from './ui';
 
@@ -16,9 +15,10 @@ export interface TodayOverviewProps {
 }
 
 /**
- * Compact summary of today across every active habit: one row of filters with
- * their counts, and a hairline of progress beneath. It sits above the list, so
- * it is kept to a single row to leave the scroll area for the habits.
+ * Today across every active habit, in one row: filter chips on the left —
+ * each with its count, and a status dot matching the cards' Pending / Done
+ * chips — and the day's progress on the right. Chips rather than a segmented
+ * bar, so it does not read as a second set of tabs under Active / Completed.
  */
 export const TodayOverview: React.FC<TodayOverviewProps> = ({
   done,
@@ -30,114 +30,131 @@ export const TodayOverview: React.FC<TodayOverviewProps> = ({
   const pending = total - done;
   const allDone = total > 0 && pending === 0;
 
-  const options: {
-    value: TodayFilter;
-    label: string;
-    count: number;
-    icon: string;
-    tint: string;
-    muted: string;
-  }[] = [
-    {
-      value: 'all',
-      label: 'All',
-      count: total,
-      icon: 'list',
-      tint: colors.primary,
-      muted: colors.primaryMuted,
-    },
-    {
-      value: 'pending',
-      label: 'To do',
-      count: pending,
-      icon: 'circle-notch',
-      tint: colors.warning,
-      muted: colors.warningMuted,
-    },
-    {
-      value: 'done',
-      label: 'Done',
-      count: done,
-      icon: 'check',
-      tint: colors.success,
-      muted: colors.successMuted,
-    },
+  const options: { value: TodayFilter; label: string; count: number; dot?: string }[] = [
+    { value: 'all', label: 'All', count: total },
+    { value: 'pending', label: 'To do', count: pending, dot: colors.warning },
+    { value: 'done', label: 'Done', count: done, dot: colors.success },
   ];
 
   return (
-    <View>
-      <View
-        style={[styles.filters, { backgroundColor: colors.surfaceVariant }]}
-        accessibilityRole="tablist"
-      >
+    <View style={styles.row}>
+      <View style={styles.chips} accessibilityRole="tablist">
         {options.map((opt) => {
           const active = filter === opt.value;
+          const fg = active ? colors.onPrimary : colors.textSecondary;
           return (
             <PressableScale
               key={opt.value}
               onPress={() => onFilterChange(opt.value)}
               scaleTo={0.95}
-              style={[styles.filter, active ? { backgroundColor: opt.muted } : null]}
+              style={[
+                styles.chip,
+                active
+                  ? { backgroundColor: colors.primary, borderColor: colors.primary }
+                  : { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
               accessibilityLabel={`Show ${opt.label.toLowerCase()} habits, ${opt.count}`}
             >
-              <FontAwesome5
-                name={opt.icon}
-                size={9}
-                color={active ? opt.tint : colors.textTertiary}
-              />
-              <Text
-                style={[styles.filterLabel, { color: active ? opt.tint : colors.textSecondary }]}
+              {opt.dot ? (
+                <View
+                  style={[
+                    styles.dot,
+                    {
+                      backgroundColor: opt.dot,
+                      borderColor: active ? colors.onPrimary : 'transparent',
+                    },
+                  ]}
+                />
+              ) : null}
+              <Text style={[styles.label, { color: fg }]}>{opt.label}</Text>
+              <View
+                style={[
+                  styles.badge,
+                  {
+                    backgroundColor: active ? alpha(colors.onPrimary, 0.22) : colors.surfaceVariant,
+                  },
+                ]}
               >
-                {opt.label}
-              </Text>
-              <Text
-                style={[styles.filterCount, { color: active ? opt.tint : colors.textTertiary }]}
-              >
-                {opt.count}
-              </Text>
+                <Text style={[styles.badgeText, { color: fg }]}>{opt.count}</Text>
+              </View>
             </PressableScale>
           );
         })}
       </View>
 
-      <View style={styles.bar}>
-        <ProgressBar
-          value={total > 0 ? done / total : 0}
-          color={allDone ? colors.success : colors.primary}
-          height={3}
-        />
+      <View style={styles.progress} accessibilityLabel={`${done} of ${total} habits done today`}>
+        <View style={styles.miniBar}>
+          <ProgressBar
+            value={total > 0 ? done / total : 0}
+            color={allDone ? colors.success : colors.primary}
+            height={4}
+          />
+        </View>
+        <Text style={[styles.fraction, { color: allDone ? colors.success : colors.textSecondary }]}>
+          {done}/{total}
+        </Text>
       </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  filters: {
-    flexDirection: 'row',
-    padding: 3,
-    borderRadius: BorderRadius.full,
-  },
-  filter: {
-    flex: 1,
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    borderRadius: BorderRadius.full,
-    paddingVertical: 5,
+    gap: Spacing.sm,
   },
-  filterLabel: {
+  chips: {
+    flexDirection: 'row',
+    gap: Spacing.xs + 2,
+  },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 32,
+    paddingLeft: Spacing.sm + 4,
+    paddingRight: 5,
+    borderWidth: 1,
+    borderRadius: BorderRadius.full,
+  },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    borderWidth: 1,
+  },
+  label: {
     ...Typography.labelMedium,
     fontWeight: '600',
   },
-  filterCount: {
+  badge: {
+    minWidth: 22,
+    height: 22,
+    paddingHorizontal: 6,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: {
     ...Typography.labelMedium,
     fontWeight: '700',
   },
-  bar: {
-    marginTop: Spacing.xs + 2,
-    paddingHorizontal: Spacing.sm,
+  progress: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: Spacing.xs + 2,
+  },
+  miniBar: {
+    flex: 1,
+    maxWidth: 48,
+  },
+  fraction: {
+    ...Typography.labelMedium,
+    fontWeight: '700',
   },
 });
