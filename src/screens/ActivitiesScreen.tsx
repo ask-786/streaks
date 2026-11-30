@@ -26,6 +26,7 @@ import { useTheme } from '../hooks/useTheme';
 import { todayStr, formatDisplayDate } from '../utils/dateUtils';
 import { haptics } from '../utils/haptics';
 import { getTimeWindowState, pendingUrgency } from '../utils/timeWindow';
+import { useWindowClock } from '../hooks/useWindowClock';
 import {
   Card,
   EmptyState,
@@ -50,16 +51,6 @@ export const ActivitiesScreen: React.FC = () => {
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [activeTab, setActiveTab] = useState<'active' | 'completed'>('active');
   const [todayFilter, setTodayFilter] = useState<TodayFilter>('all');
-  /** 'HH:mm', refreshed while the screen is focused so time windows re-rank as they open and close. */
-  const [now, setNow] = useState(() => dayjs().format('HH:mm'));
-  useFocusEffect(
-    useCallback(() => {
-      const tick = () => setNow(dayjs().format('HH:mm'));
-      tick();
-      const id = setInterval(tick, 30_000);
-      return () => clearInterval(id);
-    }, []),
-  );
   /** Ids picked in multi-select mode. Non-empty ⇒ the list is in that mode. */
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
@@ -104,6 +95,8 @@ export const ActivitiesScreen: React.FC = () => {
 
   // Split active vs completed
   const activeActivities = activities.filter((a) => !a.completedAt);
+  // Re-ranks the list when a time window opens or closes — no polling.
+  const now = useWindowClock(activeActivities);
   const completedActivities = activities.filter((a) => !!a.completedAt);
 
   // Done for today means the same thing here as on each card: logged today, or
