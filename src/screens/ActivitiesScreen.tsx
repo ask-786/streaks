@@ -21,8 +21,9 @@ import {
 } from '../constants';
 import { ActivityCard } from '../components/ActivityCard';
 import { ActivityFormModal } from '../components/ActivityFormModal';
+import { TodayOverview, TodayFilter } from '../components/TodayOverview';
 import { useTheme } from '../hooks/useTheme';
-import { todayStr } from '../utils/dateUtils';
+import { todayStr, formatDisplayDate } from '../utils/dateUtils';
 import { haptics } from '../utils/haptics';
 import {
   Card,
@@ -47,6 +48,7 @@ export const ActivitiesScreen: React.FC = () => {
 
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [activeTab, setActiveTab] = useState<'active' | 'completed'>('active');
+  const [todayFilter, setTodayFilter] = useState<TodayFilter>('all');
   /** Ids picked in multi-select mode. Non-empty ⇒ the list is in that mode. */
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
@@ -93,9 +95,28 @@ export const ActivitiesScreen: React.FC = () => {
   const activeActivities = activities.filter((a) => !a.completedAt);
   const completedActivities = activities.filter((a) => !!a.completedAt);
 
+  // Done for today means the same thing here as on each card: logged today, or
+  // a weekly habit whose goal for the week is already met.
+  const activeStats = new Map(activeActivities.map((a) => [a.id, getActivityStats(a.id)]));
+  const isDoneToday = (id: string) => {
+    const s = activeStats.get(id);
+    return !!s && (s.isTodayLogged || (s.unit === 'week' && s.isThisWeekGoalMet));
+  };
+  const doneToday = activeActivities.filter((a) => isDoneToday(a.id)).length;
+
+  // With many habits, what is still to do is what the user is looking for, so
+  // pending habits come first (keeping their own order) and logged ones sink.
+  const shownActiveActivities =
+    todayFilter === 'all'
+      ? [
+          ...activeActivities.filter((a) => !isDoneToday(a.id)),
+          ...activeActivities.filter((a) => isDoneToday(a.id)),
+        ]
+      : activeActivities.filter((a) => isDoneToday(a.id) === (todayFilter === 'done'));
+
   // Selection never spans the two tabs — the actions that apply to a finished
   // habit are not the ones that apply to a running one.
-  const visibleActivities = activeTab === 'active' ? activeActivities : completedActivities;
+  const visibleActivities = activeTab === 'active' ? shownActiveActivities : completedActivities;
   const isSelecting = selectedIds.length > 0;
   const allSelected =
     visibleActivities.length > 0 && selectedIds.length === visibleActivities.length;
@@ -309,12 +330,6 @@ export const ActivitiesScreen: React.FC = () => {
         ]
       : [{ icon: 'trash-alt', label: 'Delete', tone: 'danger', onPress: confirmDelete }];
 
-  // Today's completion count across active habits — a one-glance daily summary.
-  const doneToday = activeActivities.filter((a) => {
-    const s = getActivityStats(a.id);
-    return s.unit === 'week' ? s.isThisWeekGoalMet : s.isTodayLogged;
-  }).length;
-
   return (
     <View
       style={[
@@ -370,7 +385,7 @@ export const ActivitiesScreen: React.FC = () => {
             subtitle={
               activeActivities.length === 0
                 ? 'Add your first habit to get started'
-                : `${doneToday} of ${activeActivities.length} done today`
+                : formatDisplayDate(todayStr())
             }
             action={
               <IconButton
@@ -403,6 +418,25 @@ export const ActivitiesScreen: React.FC = () => {
         />
       </Animated.View>
 
+      {/* Today at a glance — the counts are also the list's filter. */}
+      {activeTab === 'active' && activeActivities.length > 0 ? (
+        <Animated.View
+          entering={FadeInDown.delay(80).springify()}
+          style={[styles.gutter, styles.overview]}
+        >
+          <TodayOverview
+            done={doneToday}
+            total={activeActivities.length}
+            filter={todayFilter}
+            onFilterChange={(f) => {
+              haptics.selection();
+              clearSelection();
+              setTodayFilter(f);
+            }}
+          />
+        </Animated.View>
+      ) : null}
+
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
@@ -426,13 +460,24 @@ export const ActivitiesScreen: React.FC = () => {
                 VirtualizedList inside a ScrollView also disables virtualization
                 and warns, so it was buying nothing here.)
               */}
-              {activeActivities.map((item, index) => (
+              {shownActiveActivities.length === 0 ? (
+                <EmptyState
+                  icon={todayFilter === 'pending' ? 'check-circle' : 'hourglass-start'}
+                  title={todayFilter === 'pending' ? 'All done for today' : 'Nothing logged yet'}
+                  description={
+                    todayFilter === 'pending'
+                      ? 'Every habit is checked in. Come back tomorrow.'
+                      : 'Habits you log today will show up here.'
+                  }
+                />
+              ) : null}
+              {shownActiveActivities.map((item, index) => (
                 <ActivityCard
                   key={item.id}
                   id={item.id}
                   name={item.name}
                   description={item.description}
-                  stats={getActivityStats(item.id)}
+                  stats={activeStats.get(item.id) ?? getActivityStats(item.id)}
                   index={index}
                   recentDays={trails[item.id]}
                   selectionMode={isSelecting}
@@ -652,6 +697,9 @@ const styles = StyleSheet.create({
   },
   tabs: {
     marginTop: Spacing.md + 2,
+  },
+  overview: {
+    marginTop: Spacing.md,
   },
   scroll: {
     flex: 1,
