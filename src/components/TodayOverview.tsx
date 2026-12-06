@@ -15,10 +15,9 @@ export interface TodayOverviewProps {
 }
 
 /**
- * Today across every active habit, in one row: filter chips on the left —
- * each with its count, and a status dot matching the cards' Pending / Done
- * chips — and the day's progress on the right. Chips rather than a segmented
- * bar, so it does not read as a second set of tabs under Active / Completed.
+ * Today across every active habit, as one row of filter chips — each with its
+ * count, and a status dot matching the cards' Pending / Done chips. The counts
+ * already say how the day is going, so there is no separate progress figure.
  */
 export const TodayOverview: React.FC<TodayOverviewProps> = ({
   done,
@@ -28,7 +27,6 @@ export const TodayOverview: React.FC<TodayOverviewProps> = ({
 }) => {
   const { colors } = useTheme();
   const pending = total - done;
-  const allDone = total > 0 && pending === 0;
 
   const options: { value: TodayFilter; label: string; count: number; dot?: string }[] = [
     { value: 'all', label: 'All', count: total },
@@ -83,12 +81,6 @@ export const TodayOverview: React.FC<TodayOverviewProps> = ({
           );
         })}
       </View>
-
-      <View style={styles.progress} accessibilityLabel={`${done} of ${total} habits done today`}>
-        <Text style={[styles.fraction, { color: allDone ? colors.success : colors.textSecondary }]}>
-          {done}/{total}
-        </Text>
-      </View>
     </View>
   );
 };
@@ -132,16 +124,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: {
-    ...Typography.labelMedium,
-    fontWeight: '700',
-  },
-  progress: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-  },
-  fraction: {
     ...Typography.labelMedium,
     fontWeight: '700',
   },
