@@ -104,6 +104,11 @@ interface AttendanceState {
   completeActivity: (id: string) => Promise<void>;
   /** Bulk complete. Same single-pass guarantee as `deleteActivities`. */
   completeActivities: (ids: string[]) => Promise<void>;
+  /**
+   * Bulk restore: clears `completedAt` so finished habits go back to the active
+   * list. Every logged day is kept, so the streak picks up where it left off.
+   */
+  restoreActivities: (ids: string[]) => Promise<void>;
   setConfettiEnabled: (enabled: boolean) => Promise<void>;
   setHideExtraDaysEnabled: (enabled: boolean) => Promise<void>;
   setHapticsEnabled: (enabled: boolean) => Promise<void>;
@@ -528,6 +533,17 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
     const { activities } = get();
     const updatedActivities = activities.map((a) =>
       target.has(a.id) && !a.completedAt ? { ...a, completedAt } : a,
+    );
+    await attendanceService.saveActivities(updatedActivities);
+    set({ activities: updatedActivities });
+  },
+
+  restoreActivities: async (ids: string[]) => {
+    if (ids.length === 0) return;
+    const target = new Set(ids);
+    const { activities } = get();
+    const updatedActivities = activities.map((a) =>
+      target.has(a.id) && a.completedAt ? { ...a, completedAt: undefined } : a,
     );
     await attendanceService.saveActivities(updatedActivities);
     set({ activities: updatedActivities });
