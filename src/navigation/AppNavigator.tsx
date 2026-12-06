@@ -14,6 +14,7 @@ import { DashboardScreen } from '../screens/DashboardScreen';
 import { CalendarScreen } from '../screens/CalendarScreen';
 import { StatsScreen } from '../screens/StatsScreen';
 import { ActivitiesScreen } from '../screens/ActivitiesScreen';
+import { CompletedActivitiesScreen } from '../screens/CompletedActivitiesScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { ActivitySettingsScreen } from '../screens/ActivitySettingsScreen';
 import { Typography, Spacing } from '../constants';
@@ -24,6 +25,7 @@ import { IconButton } from '../components/ui';
 
 export type RootStackParamList = {
   Activities: undefined;
+  CompletedActivities: undefined;
   ActivityDetail: undefined;
   Settings: undefined;
   ActivitySettings: undefined;
@@ -158,6 +160,11 @@ export const AppNavigator: React.FC = () => {
           name="Activities"
           component={ActivitiesScreen}
           options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="CompletedActivities"
+          component={CompletedActivitiesScreen}
+          options={{ title: 'Completed' }}
         />
         <Stack.Screen
           name="ActivityDetail"

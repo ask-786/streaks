@@ -11,14 +11,7 @@ import { RootStackParamList } from '../navigation/AppNavigator';
 import { useAttendanceStore, SequenceTask, ActivityInput } from '../store/attendanceStore';
 import { HabitReminder } from '../features/attendance/attendanceService';
 import { HabitMetric } from '../features/metrics/metrics';
-import {
-  Typography,
-  Spacing,
-  BorderRadius,
-  LongPressDelay,
-  ScreenPadding,
-  stagger,
-} from '../constants';
+import { Typography, Spacing, BorderRadius, ScreenPadding, stagger } from '../constants';
 import { ActivityCard } from '../components/ActivityCard';
 import { ActivityFormModal } from '../components/ActivityFormModal';
 import { TodayOverview, TodayFilter } from '../components/TodayOverview';
@@ -28,15 +21,12 @@ import { haptics } from '../utils/haptics';
 import { getTimeWindowState, pendingUrgency } from '../utils/timeWindow';
 import { useWindowClock } from '../hooks/useWindowClock';
 import {
-  Card,
   EmptyState,
   IconButton,
   PressableScale,
   ScreenHeader,
-  SegmentedControl,
   SelectionAction,
   SelectionActionBar,
-  SelectionCheck,
 } from '../components/ui';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList, 'Activities'>;
@@ -49,7 +39,6 @@ export const ActivitiesScreen: React.FC = () => {
   const insets = useSafeAreaInsets();
 
   const [isModalVisible, setIsModalVisible] = useState(false);
-  const [activeTab, setActiveTab] = useState<'active' | 'completed'>('active');
   const [todayFilter, setTodayFilter] = useState<TodayFilter>('all');
   /** Ids picked in multi-select mode. Non-empty ⇒ the list is in that mode. */
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -97,7 +86,7 @@ export const ActivitiesScreen: React.FC = () => {
   const activeActivities = activities.filter((a) => !a.completedAt);
   // Re-ranks the list when a time window opens or closes — no polling.
   const now = useWindowClock(activeActivities);
-  const completedActivities = activities.filter((a) => !!a.completedAt);
+  const completedCount = activities.filter((a) => !!a.completedAt).length;
 
   // Done for today means the same thing here as on each card: logged today, or
   // a weekly habit whose goal for the week is already met.
@@ -125,12 +114,9 @@ export const ActivitiesScreen: React.FC = () => {
         ? pendingActivities
         : doneActivities;
 
-  // Selection never spans the two tabs — the actions that apply to a finished
-  // habit are not the ones that apply to a running one.
-  const visibleActivities = activeTab === 'active' ? shownActiveActivities : completedActivities;
   const isSelecting = selectedIds.length > 0;
   const allSelected =
-    visibleActivities.length > 0 && selectedIds.length === visibleActivities.length;
+    shownActiveActivities.length > 0 && selectedIds.length === shownActiveActivities.length;
 
   /**
    * Last N days per activity, oldest → newest. Drives the trail on each card so
@@ -232,22 +218,16 @@ export const ActivitiesScreen: React.FC = () => {
     navigation.navigate('ActivityDetail');
   };
 
-  /** Long press is the way in to selection mode, from either tab. */
+  /** Long press is the way in to selection mode. */
   const handleLongPress = (id: string) => {
     if (selectedIds.includes(id)) return; // already picked — leave it picked
     setSelectedIds((prev) => [...prev, id]);
   };
 
-  const handleTabChange = (tab: 'active' | 'completed') => {
-    clearSelection();
-    setActiveTab(tab);
-  };
-
-  const selectAll = () => setSelectedIds(visibleActivities.map((a) => a.id));
+  const selectAll = () => setSelectedIds(shownActiveActivities.map((a) => a.id));
 
   /**
-   * Android back unwinds the screen's states in the order the user entered
-   * them: selection first, then the Completed tab, and only then out of the app.
+   * Android back clears the selection first, and only then leaves the app.
    *
    * Scoped to focus so it stops applying once a habit is opened, and registered
    * before any sheet's handler so an open sheet still wins.
@@ -259,15 +239,11 @@ export const ActivitiesScreen: React.FC = () => {
           clearSelection();
           return true;
         }
-        if (activeTab === 'completed') {
-          setActiveTab('active');
-          return true;
-        }
         return false; // fall through to the default (leave the app)
       };
       const sub = BackHandler.addEventListener('hardwareBackPress', onBack);
       return () => sub.remove();
-    }, [activeTab, isSelecting]),
+    }, [isSelecting]),
   );
 
   /** Names the current selection the way a sentence would. */
@@ -326,20 +302,17 @@ export const ActivitiesScreen: React.FC = () => {
    * is offered but disabled while more than one is picked, rather than
    * disappearing and leaving the user wondering where it went.
    */
-  const selectionActions: SelectionAction[] =
-    activeTab === 'active'
-      ? [
-          {
-            icon: 'pen',
-            label: 'Edit',
-            tone: 'brand',
-            disabled: selectedIds.length !== 1,
-            onPress: () => openEditModal(selectedIds[0]),
-          },
-          { icon: 'trophy', label: 'Complete', onPress: confirmComplete },
-          { icon: 'trash-alt', label: 'Delete', tone: 'danger', onPress: confirmDelete },
-        ]
-      : [{ icon: 'trash-alt', label: 'Delete', tone: 'danger', onPress: confirmDelete }];
+  const selectionActions: SelectionAction[] = [
+    {
+      icon: 'pen',
+      label: 'Edit',
+      tone: 'brand',
+      disabled: selectedIds.length !== 1,
+      onPress: () => openEditModal(selectedIds[0]),
+    },
+    { icon: 'trophy', label: 'Complete', onPress: confirmComplete },
+    { icon: 'trash-alt', label: 'Delete', tone: 'danger', onPress: confirmDelete },
+  ];
 
   return (
     <View
@@ -413,28 +386,8 @@ export const ActivitiesScreen: React.FC = () => {
         )}
       </View>
 
-      {/* Tabs */}
-      <Animated.View
-        entering={FadeInDown.delay(40).springify()}
-        style={[styles.gutter, styles.tabs]}
-      >
-        <SegmentedControl
-          value={activeTab}
-          onChange={handleTabChange}
-          options={[
-            { value: 'active', label: 'Active', icon: 'fire', count: activeActivities.length },
-            {
-              value: 'completed',
-              label: 'Completed',
-              icon: 'trophy',
-              count: completedActivities.length,
-            },
-          ]}
-        />
-      </Animated.View>
-
       {/* Today at a glance — the counts are also the list's filter. */}
-      {activeTab === 'active' && activeActivities.length > 0 ? (
+      {activeActivities.length > 0 ? (
         <Animated.View
           entering={FadeInDown.delay(80).springify()}
           style={[styles.gutter, styles.overview]}
@@ -464,142 +417,42 @@ export const ActivitiesScreen: React.FC = () => {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {activeTab === 'active' ? (
-          activeActivities.length > 0 ? (
-            <>
-              {/*
-                A plain map, not a FlatList. A FlatList is a ScrollView
-                internally and clips its children to its own bounds — which sit
-                inside the screen gutter, exactly flush with the card edges — so
-                every card's shadow was sliced off down both sides. (Nesting a
-                VirtualizedList inside a ScrollView also disables virtualization
-                and warns, so it was buying nothing here.)
-              */}
-              {shownActiveActivities.length === 0 ? (
-                <EmptyState
-                  icon={todayFilter === 'pending' ? 'check-circle' : 'hourglass-start'}
-                  title={todayFilter === 'pending' ? 'All done for today' : 'Nothing logged yet'}
-                  description={
-                    todayFilter === 'pending'
-                      ? 'Every habit is checked in. Come back tomorrow.'
-                      : 'Habits you log today will show up here.'
-                  }
-                />
-              ) : null}
-              {shownActiveActivities.map((item, index) => (
-                <ActivityCard
-                  key={item.id}
-                  id={item.id}
-                  name={item.name}
-                  description={item.description}
-                  stats={activeStats.get(item.id) ?? getActivityStats(item.id)}
-                  index={index}
-                  recentDays={trails[item.id]}
-                  selectionMode={isSelecting}
-                  isSelected={selectedIds.includes(item.id)}
-                  onSelect={handleSelectActivity}
-                  onLongPress={handleLongPress}
-                />
-              ))}
-              {!isSelecting ? (
-                <Text style={[styles.hint, { color: colors.textDisabled }]}>
-                  Press and hold to select · tap to open
-                </Text>
-              ) : null}
-            </>
-          ) : (
-            <EmptyState
-              icon="seedling"
-              title="No habits yet"
-              description="Start with one small thing you can do every day. Consistency beats intensity."
-              actionLabel="Add your first habit"
-              onAction={openAddModal}
-            />
-          )
-        ) : completedActivities.length > 0 ? (
+        {activeActivities.length > 0 ? (
           <>
-            {completedActivities.map((item, index) => {
-              const stats = getActivityStats(item.id);
-              const isSelected = selectedIds.includes(item.id);
-              return (
-                <Animated.View
-                  key={item.id}
-                  entering={FadeInDown.delay(stagger(index)).springify()}
-                  style={styles.completedWrapper}
-                >
-                  <PressableScale
-                    onPress={() => {
-                      if (isSelecting) {
-                        toggleSelection(item.id);
-                        return;
-                      }
-                      selectActivity(item.id);
-                      navigation.navigate('ActivityDetail');
-                    }}
-                    onLongPress={() => handleLongPress(item.id)}
-                    delayLongPress={LongPressDelay}
-                    scaleTo={0.985}
-                    haptic={!isSelecting}
-                    accessibilityRole={isSelecting ? 'checkbox' : 'button'}
-                    accessibilityState={isSelecting ? { checked: isSelected } : undefined}
-                    accessibilityLabel={`${item.name}, completed`}
-                    accessibilityHint={
-                      isSelecting
-                        ? 'Double tap to select or deselect this habit.'
-                        : 'Opens this habit. Long press to select habits for deleting.'
-                    }
-                  >
-                    <Card
-                      elevation="low"
-                      padding={Spacing.md}
-                      style={
-                        isSelected
-                          ? {
-                              borderColor: colors.primary,
-                              borderWidth: 1.5,
-                              backgroundColor: colors.primarySubtle,
-                            }
-                          : undefined
-                      }
-                    >
-                      <View style={styles.completedRow}>
-                        {isSelecting ? (
-                          <SelectionCheck selected={isSelected} />
-                        ) : (
-                          <View style={[styles.trophy, { backgroundColor: colors.warningMuted }]}>
-                            <FontAwesome5 name="trophy" size={16} color={colors.warning} />
-                          </View>
-                        )}
-
-                        <View style={styles.completedInfo}>
-                          <Text
-                            style={[styles.completedName, { color: colors.textPrimary }]}
-                            numberOfLines={1}
-                          >
-                            {item.name}
-                          </Text>
-                          <Text
-                            style={[styles.completedMeta, { color: colors.textTertiary }]}
-                            numberOfLines={1}
-                          >
-                            Best {stats.longestStreak} {stats.unit === 'week' ? 'wks' : 'days'} ·
-                            Finished {dayjs(item.completedAt).format('MMM D, YYYY')}
-                          </Text>
-                        </View>
-
-                        {!isSelecting ? (
-                          <FontAwesome5
-                            name="chevron-right"
-                            size={12}
-                            color={colors.textDisabled}
-                          />
-                        ) : null}
-                      </View>
-                    </Card>
-                  </PressableScale>
-                </Animated.View>
-              );
-            })}
+            {/*
+              A plain map, not a FlatList. A FlatList is a ScrollView
+              internally and clips its children to its own bounds — which sit
+              inside the screen gutter, exactly flush with the card edges — so
+              every card's shadow was sliced off down both sides. (Nesting a
+              VirtualizedList inside a ScrollView also disables virtualization
+              and warns, so it was buying nothing here.)
+            */}
+            {shownActiveActivities.length === 0 ? (
+              <EmptyState
+                icon={todayFilter === 'pending' ? 'check-circle' : 'hourglass-start'}
+                title={todayFilter === 'pending' ? 'All done for today' : 'Nothing logged yet'}
+                description={
+                  todayFilter === 'pending'
+                    ? 'Every habit is checked in. Come back tomorrow.'
+                    : 'Habits you log today will show up here.'
+                }
+              />
+            ) : null}
+            {shownActiveActivities.map((item, index) => (
+              <ActivityCard
+                key={item.id}
+                id={item.id}
+                name={item.name}
+                description={item.description}
+                stats={activeStats.get(item.id) ?? getActivityStats(item.id)}
+                index={index}
+                recentDays={trails[item.id]}
+                selectionMode={isSelecting}
+                isSelected={selectedIds.includes(item.id)}
+                onSelect={handleSelectActivity}
+                onLongPress={handleLongPress}
+              />
+            ))}
             {!isSelecting ? (
               <Text style={[styles.hint, { color: colors.textDisabled }]}>
                 Press and hold to select · tap to open
@@ -608,11 +461,35 @@ export const ActivitiesScreen: React.FC = () => {
           </>
         ) : (
           <EmptyState
-            icon="trophy"
-            title="Nothing finished yet"
-            description="Habits you complete will be archived here with their final numbers intact."
+            icon="seedling"
+            title="No habits yet"
+            description="Start with one small thing you can do every day. Consistency beats intensity."
+            actionLabel="Add your first habit"
+            onAction={openAddModal}
           />
         )}
+
+        {/* Finished habits live on their own screen; this is the quiet way in. */}
+        {completedCount > 0 && !isSelecting ? (
+          <Animated.View
+            entering={FadeInDown.delay(stagger(shownActiveActivities.length)).springify()}
+          >
+            <PressableScale
+              onPress={() => navigation.navigate('CompletedActivities')}
+              scaleTo={0.96}
+              style={styles.completedLink}
+              accessibilityRole="button"
+              accessibilityLabel={`Completed habits, ${completedCount}`}
+              accessibilityHint="Opens your finished habits."
+            >
+              <FontAwesome5 name="trophy" size={12} color={colors.warning} />
+              <Text style={[styles.completedLinkLabel, { color: colors.textTertiary }]}>
+                Completed · {completedCount}
+              </Text>
+              <FontAwesome5 name="chevron-right" size={10} color={colors.textDisabled} />
+            </PressableScale>
+          </Animated.View>
+        ) : null}
       </ScrollView>
 
       {isSelecting ? (
@@ -710,9 +587,6 @@ const styles = StyleSheet.create({
     ...Typography.labelMedium,
     fontWeight: '700',
   },
-  tabs: {
-    marginTop: Spacing.md + 2,
-  },
   overview: {
     marginTop: Spacing.sm + 2,
   },
@@ -728,31 +602,19 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: Spacing.md,
   },
-  completedWrapper: {
-    marginBottom: Spacing.sm + 2,
-  },
-  completedRow: {
+  completedLink: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.md - 2,
-  },
-  trophy: {
-    width: 42,
-    height: 42,
-    borderRadius: BorderRadius.md,
-    alignItems: 'center',
     justifyContent: 'center',
+    alignSelf: 'center',
+    gap: Spacing.sm - 1,
+    marginTop: Spacing.sm,
+    paddingVertical: Spacing.sm + 2,
+    paddingHorizontal: Spacing.md,
   },
-  completedInfo: {
-    flex: 1,
-    gap: 3,
-  },
-  completedName: {
-    ...Typography.titleLarge,
-    fontWeight: '700',
-  },
-  completedMeta: {
-    ...Typography.caption,
+  completedLinkLabel: {
+    ...Typography.labelLarge,
+    fontSize: 13,
   },
   fabWrapper: {
     position: 'absolute',
