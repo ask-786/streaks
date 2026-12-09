@@ -120,10 +120,13 @@ export const ActivitiesScreen: React.FC = () => {
 
   /**
    * Last N days per activity, oldest → newest. Drives the trail on each card so
-   * recent consistency is legible without opening the habit.
+   * recent consistency is legible without opening the habit. Keyed on today's
+   * date too: the screen re-renders past midnight (and on returning to the
+   * foreground), and the trail must slide with it, or every dot reads a day late.
    */
+  const trailEnd = todayStr();
   const trails = useMemo(() => {
-    const today = dayjs(todayStr());
+    const today = dayjs(trailEnd);
     const window = Array.from({ length: TRAIL_DAYS }, (_, i) =>
       today.subtract(TRAIL_DAYS - 1 - i, 'day').format('YYYY-MM-DD'),
     );
@@ -133,7 +136,7 @@ export const ActivitiesScreen: React.FC = () => {
       map[activity.id] = window.map((d) => dates.has(d));
     }
     return map;
-  }, [activities, logs]);
+  }, [activities, logs, trailEnd]);
 
   const handleSaveActivity = (input: ActivityInput) => {
     if (editingItemId) {
