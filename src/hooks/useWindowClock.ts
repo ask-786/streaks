@@ -12,11 +12,15 @@ const currentTime = () => dayjs().format('HH:mm');
  * next moment a time window opens or closes (or midnight), when the screen
  * regains focus, and when the app returns to the foreground — timers do not
  * run while the app is in the background, so that is when a missed change is
- * caught up.
+ * caught up. A change to `refreshKey` (a pull-to-refresh) re-reads it too.
  */
-export const useWindowClock = (habits: Activity[]): string => {
+export const useWindowClock = (habits: Activity[], refreshKey = 0): string => {
   const [now, setNow] = useState(currentTime);
   const isFocused = useIsFocused();
+
+  useEffect(() => {
+    if (refreshKey) setNow(currentTime());
+  }, [refreshKey]);
 
   useFocusEffect(
     useCallback(() => {

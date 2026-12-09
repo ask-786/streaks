@@ -1,5 +1,13 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import { View, StyleSheet, Alert, ScrollView, StatusBar, BackHandler } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  Alert,
+  ScrollView,
+  StatusBar,
+  BackHandler,
+  RefreshControl,
+} from 'react-native';
 import { Text } from 'react-native-paper';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -55,7 +63,27 @@ export const ActivitiesScreen: React.FC = () => {
     completeActivities,
     selectActivity,
     getActivityStats,
+    hydrate,
   } = useAttendanceStore();
+
+  /**
+   * Pull-to-refresh. Android can keep the app in memory overnight and bring it
+   * back without a fresh start, so the list may still be showing yesterday.
+   * A pull reloads everything from storage (picking up anything logged from a
+   * reminder meanwhile) and re-renders against today's date.
+   */
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true);
+    haptics.light();
+    try {
+      await hydrate();
+    } finally {
+      setRefreshTick((t) => t + 1);
+      setRefreshing(false);
+    }
+  }, [hydrate]);
 
   const [editingRequiresNote, setEditingRequiresNote] = useState<boolean>(false);
   const [editingWeeklyGoal, setEditingWeeklyGoal] = useState<number | undefined>(undefined);
@@ -85,7 +113,7 @@ export const ActivitiesScreen: React.FC = () => {
   // Split active vs completed
   const activeActivities = activities.filter((a) => !a.completedAt);
   // Re-ranks the list when a time window opens or closes — no polling.
-  const now = useWindowClock(activeActivities);
+  const now = useWindowClock(activeActivities, refreshTick);
   const completedCount = activities.filter((a) => !!a.completedAt).length;
 
   // Done for today means the same thing here as on each card: logged today, or
@@ -120,10 +148,13 @@ export const ActivitiesScreen: React.FC = () => {
 
   /**
    * Last N days per activity, oldest → newest. Drives the trail on each card so
-   * recent consistency is legible without opening the habit.
+   * recent consistency is legible without opening the habit. Keyed on today's
+   * date too: the screen re-renders past midnight (and on returning to the
+   * foreground), and the trail must slide with it, or every dot reads a day late.
    */
+  const trailEnd = todayStr();
   const trails = useMemo(() => {
-    const today = dayjs(todayStr());
+    const today = dayjs(trailEnd);
     const window = Array.from({ length: TRAIL_DAYS }, (_, i) =>
       today.subtract(TRAIL_DAYS - 1 - i, 'day').format('YYYY-MM-DD'),
     );
@@ -133,7 +164,7 @@ export const ActivitiesScreen: React.FC = () => {
       map[activity.id] = window.map((d) => dates.has(d));
     }
     return map;
-  }, [activities, logs]);
+  }, [activities, logs, trailEnd]);
 
   const handleSaveActivity = (input: ActivityInput) => {
     if (editingItemId) {
@@ -416,6 +447,17 @@ export const ActivitiesScreen: React.FC = () => {
         ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            // Picking habits is its own mode; a stray pull shouldn't reload under it.
+            enabled={!isSelecting}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+            progressBackgroundColor={colors.surface}
+          />
+        }
       >
         {activeActivities.length > 0 ? (
           <>
