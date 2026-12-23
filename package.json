@@ -36,7 +36,7 @@
     "expo-notifications": "~55.0.16",
     "expo-sharing": "~55.0.16",
     "expo-status-bar": "~55.0.5",
-    "react": "19.2.0",
+    "react": "19.2.9",
     "react-dom": "19.2.0",
     "react-native": "0.83.10",
     "react-native-calendars": "^1.1314.0",
