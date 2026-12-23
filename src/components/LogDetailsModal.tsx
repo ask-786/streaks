@@ -80,6 +80,11 @@ export interface LogDetailsModalProps {
   /** Records this day as done, with the reason the user typed. Resolves false if refused. */
   onBackfill?: (reason: string, value?: number) => Promise<boolean>;
   /**
+   * Logs today with its first note. Omit when today can't be logged right now
+   * (already logged, or outside its time window). Resolves false if refused.
+   */
+  onLogToday?: (note: string, value?: number) => Promise<boolean>;
+  /**
    * Whether this day is still inside the correction window — its log can be
    * discarded and its notes added, edited and deleted. See `isDayCorrectable`.
    */
@@ -121,6 +126,7 @@ export const LogDetailsModal: React.FC<LogDetailsModalProps> = ({
   isBackfilled = false,
   backfill,
   onBackfill,
+  onLogToday,
   canCorrect = false,
   onDiscardLog,
   metric,
@@ -146,6 +152,8 @@ export const LogDetailsModal: React.FC<LogDetailsModalProps> = ({
   const [valueDraft, setValueDraft] = React.useState(emptyValueDraft);
   /** Whether the value sheet adds to the day's value or replaces it. */
   const [valueMode, setValueMode] = React.useState<'add' | 'set'>('set');
+  /** Whether a new note also logs the day. Only meaningful while `canLogWithNote`. */
+  const [noteIntent, setNoteIntent] = React.useState<'note' | 'log'>('note');
   const [isSaving, setIsSaving] = React.useState(false);
   const [copiedIndex, setCopiedIndex] = React.useState<number | null>(null);
   const inputRef = React.useRef<TextInput>(null);
@@ -155,6 +163,17 @@ export const LogDetailsModal: React.FC<LogDetailsModalProps> = ({
   const isEditMode = draftMode?.kind === 'edit';
   const isFixMode = draftMode?.kind === 'fix';
   const isValueMode = draftMode?.kind === 'value';
+  /**
+   * The first note on an un-logged day often means the habit was done, so that
+   * note offers to log the day too. A past day goes through the same fix rules
+   * (and quota) as "I actually did this", with the note as its reason.
+   */
+  const canLogWithNote =
+    draftMode?.kind === 'add' &&
+    !isLogged &&
+    !notes?.length &&
+    (isToday ? !!onLogToday : !!backfill?.allowed && !!onBackfill);
+  const isLoggingWithNote = canLogWithNote && noteIntent === 'log';
   /** Adding only differs from replacing for summed metrics on a day that has a value. */
   const canAddToValue = metric?.combine === 'sum' && value !== undefined;
 
@@ -169,7 +188,7 @@ export const LogDetailsModal: React.FC<LogDetailsModalProps> = ({
   })();
   const canSaveDraft = isValueMode
     ? isValueEntryOk
-    : isFixMode
+    : isFixMode || isLoggingWithNote
       ? !!draftNote.trim() && isValueEntryOk
       : !!draftNote.trim();
 
@@ -200,6 +219,8 @@ export const LogDetailsModal: React.FC<LogDetailsModalProps> = ({
   const openAdd = () => {
     haptics.medium();
     setDraftNote('');
+    setValueDraft(emptyValueDraft());
+    setNoteIntent('note');
     setDraftMode({ kind: 'add' });
   };
 
@@ -255,6 +276,19 @@ export const LogDetailsModal: React.FC<LogDetailsModalProps> = ({
         }
       } else if (draftMode.kind === 'edit') {
         await onNoteEdit?.(draftMode.index, trimmed);
+      } else if (isLoggingWithNote) {
+        const done = await (isToday ? onLogToday : onBackfill)?.(trimmed, enteredValue);
+        if (!done) {
+          // The day stopped being loggable while the sheet was open. Keep the
+          // text on screen so it can still be saved as a plain note.
+          haptics.error();
+          setNoteIntent('note');
+          Alert.alert(
+            "This day can't be logged",
+            'It can no longer be logged, but you can still save your note.',
+          );
+          return;
+        }
       } else {
         await onNoteAppend?.(trimmed);
       }
@@ -1329,8 +1363,27 @@ export const LogDetailsModal: React.FC<LogDetailsModalProps> = ({
                           ? 'Only if you genuinely did it that day. Write what you did and why it went unlogged — the note is kept with the day, and the day stays marked as fixed afterwards.'
                           : isEditMode
                             ? 'Update the note text below.'
-                            : 'Add a note for this day — e.g. reason for missing, what you covered, etc.'}
+                            : isLoggingWithNote
+                              ? isToday
+                                ? 'Saves the note and logs today as done.'
+                                : `Only if you did it that day. The day stays marked as fixed, and this uses 1 of your ${backfill?.remaining ?? 0} remaining ${backfill?.remaining === 1 ? 'fix' : 'fixes'}.`
+                              : canLogWithNote
+                                ? "This day isn't logged yet. Save just the note, or log the day with it."
+                                : 'Add a note for this day — e.g. reason for missing, what you covered, etc.'}
                     </Text>
+
+                    {canLogWithNote ? (
+                      <View style={styles.valueModeRow}>
+                        <SegmentedControl
+                          options={[
+                            { value: 'note' as const, label: 'Just the note', icon: 'sticky-note' },
+                            { value: 'log' as const, label: 'Note + log', icon: 'check' },
+                          ]}
+                          value={noteIntent}
+                          onChange={setNoteIntent}
+                        />
+                      </View>
+                    ) : null}
 
                     {isValueMode && canAddToValue ? (
                       <View style={styles.valueModeRow}>
@@ -1345,9 +1398,9 @@ export const LogDetailsModal: React.FC<LogDetailsModalProps> = ({
                       </View>
                     ) : null}
 
-                    {metric && (isValueMode || isFixMode) ? (
+                    {metric && (isValueMode || isFixMode || isLoggingWithNote) ? (
                       <View style={styles.valueField}>
-                        {isFixMode ? (
+                        {isFixMode || isLoggingWithNote ? (
                           <Text style={[styles.valueFieldLabel, { color: colors.textTertiary }]}>
                             {metricTitle(metric)}
                             {isMetricRequired(metric) ? '' : ' (optional)'}
@@ -1451,7 +1504,9 @@ export const LogDetailsModal: React.FC<LogDetailsModalProps> = ({
                                   ? 'Yes, I did this'
                                   : isEditMode
                                     ? 'Update Note'
-                                    : 'Save Note'}
+                                    : isLoggingWithNote
+                                      ? 'Save & Log'
+                                      : 'Save Note'}
                             </Text>
                           </>
                         )}

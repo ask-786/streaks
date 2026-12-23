@@ -17,6 +17,7 @@ import { LogDetailsModal } from '../components/LogDetailsModal';
 import { Spacing, Typography, BorderRadius, ScreenPadding } from '../constants';
 import { useTheme } from '../hooks/useTheme';
 import { todayStr, formatTimeWithTz } from '../utils/dateUtils';
+import { getTimeWindowState } from '../utils/timeWindow';
 import { haptics } from '../utils/haptics';
 import { Card, PressableScale } from '../components/ui';
 
@@ -41,6 +42,7 @@ export const CalendarScreen: React.FC = () => {
     appendNote,
     editNote,
     deleteNote,
+    logToday,
     logMissedDay,
     discardLog,
     setLogValue,
@@ -126,6 +128,19 @@ export const CalendarScreen: React.FC = () => {
     !!selectedActivityId &&
     !!logModalDateKey &&
     isDayCorrectable(selectedActivityId, logModalDateKey);
+
+  /** Whether `logToday` would be allowed right now for the day the sheet shows. */
+  const canLogTodayNow = () => {
+    const { activities: current, logs: currentLogs } = useAttendanceStore.getState();
+    const activity = current.find((a) => a.id === selectedActivityId);
+    return (
+      !!activity &&
+      !activity.completedAt &&
+      logModalDateKey === todayStr() &&
+      !(currentLogs[activity.id] ?? []).some((e) => e.date === logModalDateKey) &&
+      getTimeWindowState(activity, dayjs().format('HH:mm')).status === 'open'
+    );
+  };
 
   const jumpTo = (date: string) => {
     haptics.light();
@@ -303,6 +318,17 @@ export const CalendarScreen: React.FC = () => {
         onBackfill={
           selectedActivityId && logModalDateKey
             ? (reason, value) => logMissedDay(selectedActivityId, logModalDateKey, reason, value)
+            : undefined
+        }
+        onLogToday={
+          selectedActivityId && canLogTodayNow()
+            ? async (note, value) => {
+                // Re-checked on save: the window can close, or midnight pass,
+                // while the note is being written.
+                if (!canLogTodayNow()) return false;
+                await logToday(selectedActivityId, note, value);
+                return true;
+              }
             : undefined
         }
         canCorrect={logModalCanCorrect}
